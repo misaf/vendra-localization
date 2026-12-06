@@ -14,8 +14,8 @@ Request locale resolution for Laravel applications.
 
 ## Requirements
 
-- PHP 8.3+
-- Laravel 12 or 13
+- PHP 8.4+
+- Laravel 13
 - Pest 4
 
 ## Installation
@@ -136,10 +136,13 @@ Laravel dispatches `Illuminate\Foundation\Events\LocaleUpdated` whenever `App::s
 
 ## Testing
 
+Run the package checks from the project root:
+
 ```bash
-composer test
+php artisan test --compact --testsuite=vendra-localization
+composer stan
 ```
 
 ## License
 
-MIT.
+MIT. See [LICENSE](LICENSE).

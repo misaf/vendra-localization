@@ -7,13 +7,11 @@ namespace Misaf\VendraLocalization\Http\Middleware;
 use Closure;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 use Misaf\VendraLocalization\Contracts\LocaleResolver;
 use Misaf\VendraLocalization\Contracts\ProvidesVaryHeaders;
+use Misaf\VendraLocalization\LocaleManager;
 use Misaf\VendraLocalization\Resolvers\ChainLocaleResolver;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -22,6 +20,7 @@ final readonly class SetLocale
     public function __construct(
         private Container $container,
         private LocaleResolver $localeResolver,
+        private LocaleManager $localeManager,
     ) {}
 
     /**
@@ -32,7 +31,7 @@ final readonly class SetLocale
         $resolver = $this->resolver(array_values($sources));
         $locale = $this->resolveSupportedLocale($request, $resolver);
 
-        $this->setLocale($locale);
+        $this->localeManager->apply($locale);
 
         $response = $next($request);
         $response->headers->set('Content-Language', $locale);
@@ -42,12 +41,11 @@ final readonly class SetLocale
     }
 
     /**
-     * Match the resolved locale against the supported locales, tolerating
-     * region variants (e.g. fr-CA or fr_CA matches a supported fr).
+     * Match a locale to a supported one, so `fr-CA` matches `fr`.
      */
     private function supportedLocale(?string $locale): ?string
     {
-        if (null === $locale) {
+        if ($locale === null) {
             return null;
         }
 
@@ -67,7 +65,7 @@ final readonly class SetLocale
      */
     private function resolver(array $sources): LocaleResolver
     {
-        if ([] === $sources) {
+        if ($sources === []) {
             return $this->localeResolver;
         }
 
@@ -80,28 +78,15 @@ final readonly class SetLocale
             ?? Config::string('app.fallback_locale');
     }
 
-    private function setLocale(string $locale): void
-    {
-        App::setLocale($locale);
-
-        if (Config::boolean('vendra-localization.sync.carbon', false)) {
-            Carbon::setLocale($locale);
-        }
-
-        if (Config::boolean('vendra-localization.sync.number', false)) {
-            Number::useLocale($locale);
-        }
-    }
-
     private function setVaryHeader(Response $response, LocaleResolver $resolver): void
     {
-        if ( ! $resolver instanceof ProvidesVaryHeaders) {
+        if (! $resolver instanceof ProvidesVaryHeaders) {
             return;
         }
 
         $headers = $resolver->varyHeaders();
 
-        if ([] === $headers) {
+        if ($headers === []) {
             return;
         }
 
@@ -116,7 +101,7 @@ final readonly class SetLocale
         $supportedLocales = [];
 
         foreach (Config::array('vendra-localization.supported_locales', []) as $locale) {
-            if (is_string($locale) && '' !== $locale) {
+            if (is_string($locale) && $locale !== '') {
                 $supportedLocales[$this->normalizeLocale($locale)] = $locale;
             }
         }
@@ -139,6 +124,9 @@ final readonly class SetLocale
 
     private function normalizeLocale(string $locale): string
     {
-        return str_replace('_', '-', $locale);
+        return Str::of($locale)
+            ->replace('_', '-')
+            ->lower()
+            ->value();
     }
 }
